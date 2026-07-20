@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Hand</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #05050a;
+    width: 100%;
+    height: 100%;
+    font-family: 'Courier New', monospace;
+  }
+  #video {
+    display: none;
+  }
+  canvas {
+    display: block;
+  }
+  #overlay-ui {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 14px 20px;
+    box-sizing: border-box;
+    color: #7ef9ff;
+    font-size: 13px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    opacity: 0.75;
+    pointer-events: none;
+    text-shadow: 0 0 8px rgba(126, 249, 255, 0.8);
+    z-index: 10;
+  }
+  #status {
+    position: fixed;
+    bottom: 14px;
+    left: 20px;
+    color: #ff5cf1;
+    font-size: 12px;
+    letter-spacing: 1px;
+    opacity: 0.7;
+    text-shadow: 0 0 8px rgba(255, 92, 241, 0.8);
+    z-index: 10;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<video id="video" playsinline></video>
+<div id="overlay-ui">NEON HAND — SHOW BOTH HANDS TO THE CAMERA - by Liana</div>
+<div id="status">Initializing camera & hand tracker…</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+
+let videoEl;
+let handsResults = null;
+let leftHand = null;
+let rightHand = null;
+let statusDiv;
+
+const FINGERTIPS = [4, 8, 12, 16, 20];
+const FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+
+const HAND_CONNECTIONS = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17]                             
+];
+
+const stringPhases = FINGERTIPS.map(() => Math.random() * 1000);
+
+function setup() {
+  const cnv = createCanvas(windowWidth, windowHeight);
+  cnv.style('position', 'fixed');
+  cnv.style('top', '0');
+  cnv.style('left', '0');
+  cnv.style('z-index', '1');
+  colorMode(RGB, 255, 255, 255, 255);
+  frameRate(60);
+
+  statusDiv = document.getElementById('status');
+  videoEl = document.getElementById('video');
+
+  initHandTracking();
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+}
+
+function initHandTracking() {
+  const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+
+  hands.setOptions({
+    maxNumHands: 2,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.6
+  });
+
+  hands.onResults(onHandsResults);
+
+  const camera = new Camera(videoEl, {
+    onFrame: async () => {
+      await hands.send({ image: videoEl });
+    },
+    width: 960,
+    height: 720
+  });
+
+  camera.start()
+    .then(() => {
+      statusDiv.textContent = 'Tracking live · webcam active';
+    })
+    .catch((err) => {
+      statusDiv.textContent = 'Camera permission denied or unavailable: ' + err.message;
+      statusDiv.style.color = '#ff5c5c';
+    });
+}
+
+function onHandsResults(results) {
+  handsResults = results;
+  leftHand = null;
+  rightHand = null;
+
+  if (results.multiHandLandmarks && results.multiHandedness) {
+    for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+      const label = results.multiHandedness[i].label;
+      const landmarks = results.multiHandLandmarks[i];
+      if (label === 'Left') {
+        leftHand = landmarks;
+      } else if (label === 'Right') {
+        rightHand = landmarks;
+      }
+    }
+  }
+
+  if (leftHand && rightHand) {
+    statusDiv.textContent = 'Both hands detected — strings active';
+  } else if (leftHand || rightHand) {
+    statusDiv.textContent = 'One hand detected — show the other to weave strings';
+  } else {
+    statusDiv.textContent = 'No hands detected';
+  }
+}
+
+function draw() {
+  background(4, 4, 12);
+
+  push();
+  translate(width, 0);
+  scale(-1, 1);
+
+  drawVideoBackground();
+
+  if (leftHand) drawHandSkeleton(leftHand, color(0, 255, 255));
+  if (rightHand) drawHandSkeleton(rightHand, color(255, 0, 255));
+
+  if (leftHand && rightHand) {
+    drawCradleStrings(leftHand, rightHand);
+  }
+
+  pop();
+
+  drawVignette();
+}
+
+function drawVideoBackground() {
+  if (videoEl.readyState >= 2) {
+    const ctx = drawingContext;
+    ctx.save();
+    ctx.globalAlpha = 0.35; 
+    ctx.filter = 'brightness(0.55) contrast(1.15) saturate(0.7)';
+    ctx.drawImage(videoEl, 0, 0, width, height);
+    ctx.filter = 'none';
+    ctx.restore();
+  } else {
+    noStroke();
+    fill(4, 4, 12);
+    rect(0, 0, width, height);
+  }
+}
+
+function drawVignette() {
+  const ctx = drawingContext;
+  const g = ctx.createRadialGradient(
+    width / 2, height / 2, height * 0.25,
+    width / 2, height / 2, height * 0.75
+  );
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.65)');
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+function drawHandSkeleton(landmarks, glowColor) {
+  const ctx = drawingContext;
+
+  ctx.save();
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = glowColor.toString();
+  ctx.strokeStyle = `rgba(${red(glowColor)}, ${green(glowColor)}, ${blue(glowColor)}, 0.55)`;
+  ctx.lineWidth = 1.6;
+  for (const [a, b] of HAND_CONNECTIONS) {
+    const pa = landmarks[a];
+    const pb = landmarks[b];
+    ctx.beginPath();
+    ctx.moveTo(pa.x * width, pa.y * height);
+    ctx.lineTo(pb.x * width, pb.y * height);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  for (let i = 0; i < landmarks.length; i++) {
+    const p = landmarks[i];
+    const px = p.x * width;
+    const py = p.y * height;
+    const isTip = FINGERTIPS.includes(i);
+    const r = isTip ? 8 : 4.5;
+    const blurAmt = isTip ? 22 : 10;
+
+    ctx.save();
+    ctx.shadowBlur = blurAmt;
+    ctx.shadowColor = glowColor.toString();
+    ctx.fillStyle = isTip
+      ? 'rgba(255, 255, 220, 0.95)'
+      : `rgba(${red(glowColor)}, ${green(glowColor)}, ${blue(glowColor)}, 0.85)`;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TWO_PI);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawCradleStrings(lHand, rHand) {
+  const ctx = drawingContext;
+  const t = millis() * 0.004;
+
+  const lPalm = lHand[0];
+  const rPalm = rHand[0];
+  const palmDist = dist(lPalm.x * width, lPalm.y * height, rPalm.x * width, rPalm.y * height);
+  const maxSpan = width * 0.9;
+  const tension = constrain(palmDist / maxSpan, 0, 1); 
+
+  for (let i = 0; i < FINGERTIPS.length; i++) {
+    const li = FINGERTIPS[i];
+    const ri = FINGERTIPS[i];
+    const lp = lHand[li];
+    const rp = rHand[ri];
+
+    const x1 = lp.x * width, y1 = lp.y * height;
+    const x2 = rp.x * width, y2 = rp.y * height;
+    const d = dist(x1, y1, x2, y2);
+    const localTension = constrain(d / maxSpan, 0, 1);
+    let strandColor;
+    if (localTension < 0.5) {
+      strandColor = lerpColor(color(0, 255, 255), color(255, 0, 255), localTension * 2);
+    } else {
+      strandColor = lerpColor(color(255, 0, 255), color(255, 235, 0), (localTension - 0.5) * 2);
+    }
+
+    const thickness = map(localTension, 0, 1, 4.2, 1.0, true);
+    const glow = map(localTension, 0, 1, 24, 10, true);
+    const midX = (x1 + x2) / 2;
+    const midY = (y1 + y2) / 2;
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+    const nx = -dy / len, ny = dx / len;
+    const slack = map(localTension, 0, 1, 34, 4, true);
+    const wobble = Math.sin(t * 2.2 + stringPhases[i]) * slack;
+
+    const ctrlX = midX + nx * wobble;
+    const ctrlY = midY + ny * wobble;
+
+    ctx.save();
+    ctx.shadowBlur = glow;
+    ctx.shadowColor = strandColor.toString();
+    ctx.strokeStyle = strandColor.toString();
+    ctx.lineWidth = thickness;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, x2, y2);
+    ctx.stroke();
+    ctx.shadowBlur = glow * 0.4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = Math.max(0.6, thickness * 0.35);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+</script>
+</body>
+</html>
