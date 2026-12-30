@@ -53,7 +53,7 @@
 <body>
 
 <video id="video" playsinline></video>
-<div id="overlay-ui">NEON HAND — SHOW BOTH HANDS TO THE CAMERA - by Liana</div>
+<div id="overlay-ui">NEON HAND · SHOW BOTH HANDS TO THE CAMERA - by Liana</div>
 <div id="status">Initializing camera & hand tracker…</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
@@ -152,9 +152,9 @@ function onHandsResults(results) {
   }
 
   if (leftHand && rightHand) {
-    statusDiv.textContent = 'Both hands detected — strings active';
+    statusDiv.textContent = 'Both hands detected · strings active';
   } else if (leftHand || rightHand) {
-    statusDiv.textContent = 'One hand detected — show the other to weave strings';
+    statusDiv.textContent = 'One hand detected · show the other to weave strings';
   } else {
     statusDiv.textContent = 'No hands detected';
   }
