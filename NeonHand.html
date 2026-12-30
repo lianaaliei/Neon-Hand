@@ -52,14 +52,14 @@
 </head>
 <body>
 
-<video id="video" playsinline></video>
+<video id="video" playsinline muted autoplay></video>
 <div id="overlay-ui">NEON HAND · SHOW BOTH HANDS TO THE CAMERA - by Liana</div>
 <div id="status">Initializing camera & hand tracker…</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
 
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
 
 <script>
 
@@ -103,8 +103,18 @@ function windowResized() {
 }
 
 function initHandTracking() {
+  if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+    statusDiv.textContent = 'Hand tracker could not load. Check your connection and reload.';
+    statusDiv.style.color = '#ff5c5c';
+    return;
+  }
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    statusDiv.textContent = 'Camera needs a secure (https) page.';
+    statusDiv.style.color = '#ff5c5c';
+    return;
+  }
   const hands = new Hands({
-    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
   });
 
   hands.setOptions({
